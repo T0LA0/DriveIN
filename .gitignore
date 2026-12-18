@@ -1,0 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local database (user data, password hashes)
+data/
+
+# Obsidian editor settings and plugins
+proj_vault/.obsidian/

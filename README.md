@@ -160,12 +160,12 @@ uv run pytest
 
 ## Team
 
-- **Name 1**: role
-- **Name 2**: role
+- **Omar Adel**: backend and frontend engineer
+- **Zakaria hosam**: Database engineer
 
 ## License
 
-Add a `LICENSE` file and name it here.
+
 
 ---
 

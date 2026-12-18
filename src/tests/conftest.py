@@ -1,15 +1,16 @@
 """Shared test helpers. pytest loads this file automatically."""
 
 import copy
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
 import pytest
 
-from services.storage import Row, Table
+from services.models import FrozenModel
+from services.storage import TABLES, Fields, TableName
 
-UNIQUE = {Table.USERS: [("name",)], Table.SECTIONS: [("name",)], Table.SPOTS: [("section_id", "number")]}
+UNIQUE = {TableName.USERS: [("name",)], TableName.SECTIONS: [("name",)], TableName.SPOTS: [("section_id", "label")]}
 
 
 def _same(a: Any, b: Any, column: str) -> bool:
@@ -18,52 +19,55 @@ def _same(a: Any, b: Any, column: str) -> bool:
     return a == b
 
 
-def _matches(row: Row, equals: Row) -> bool:
+def _matches(row: Fields, equals: Fields) -> bool:
     return all(_same(row.get(col), value, col) for col, value in equals.items())
 
 
 class FakeStorage:
-    """In-memory StorageInterface that follows the contract rules in storage.py."""
+    """In-memory StorageInterface that follows the contract rules in storage.py.
+    Keeps plain rows like a real database, and returns models."""
 
     def __init__(self) -> None:
-        self.tables: dict[Table, dict[str, Row]] = {}
+        self.tables: dict[TableName, dict[str, Fields]] = {}
 
-    def _table(self, table: Table) -> dict[str, Row]:
-        return self.tables.setdefault(table, {})
+    def _rows(self, model: type[FrozenModel]) -> dict[str, Fields]:
+        return self.tables.setdefault(TABLES[model], {})
 
-    def add(self, table: Table, row: Row) -> bool:
-        rows = self._table(table)
+    def add(self, item: FrozenModel) -> bool:
+        table = TABLES[type(item)]
+        rows = self._rows(type(item))
+        row = item.model_dump()
         if row["id"] in rows:
             return False
         for cols in UNIQUE.get(table, []):
             if any(_matches(r, {c: row[c] for c in cols}) for r in rows.values()):
                 return False
-        rows[row["id"]] = dict(row)
+        rows[row["id"]] = row
         return True
 
-    def get(self, table: Table, id: str) -> Row | None:
-        row = self._table(table).get(id)
-        return dict(row) if row else None
+    def get[M: FrozenModel](self, model: type[M], id: str) -> M | None:
+        row = self._rows(model).get(id)
+        return model.model_validate(row) if row else None
 
-    def find(self, table: Table, **equals: Any) -> list[Row]:
-        return [dict(r) for r in self._table(table).values() if _matches(r, equals)]
+    def find[M: FrozenModel](self, model: type[M], **equals: Any) -> list[M]:
+        return [model.model_validate(r) for r in self._rows(model).values() if _matches(r, equals)]
 
-    def update(self, table: Table, id: str, changes: Row, only_if: Row | None = None) -> bool:
-        row = self._table(table).get(id)
+    def update(self, model: type[FrozenModel], id: str, changes: Fields, only_if: Fields | None = None) -> bool:
+        row = self._rows(model).get(id)
         if row is None or not _matches(row, only_if or {}):
             return False
         row.update(changes)
         return True
 
-    def delete(self, table: Table, **equals: Any) -> int:
-        rows = self._table(table)
+    def delete(self, model: type[FrozenModel], **equals: Any) -> int:
+        rows = self._rows(model)
         gone = [id for id, r in rows.items() if _matches(r, equals)]
         for id in gone:
             del rows[id]
         return len(gone)
 
     @contextmanager
-    def transaction(self) -> Iterator[None]:
+    def transaction(self) -> Generator[None]:
         saved = copy.deepcopy(self.tables)
         try:
             yield
@@ -72,6 +76,6 @@ class FakeStorage:
             raise
 
 
-@pytest.fixture
-def storage() -> FakeStorage:
-    return FakeStorage()
+@pytest.fixture(params=[FakeStorage])  # add a real storage class here and every test runs on it too
+def storage(request: pytest.FixtureRequest) -> FakeStorage:
+    return request.param()

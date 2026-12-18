@@ -2,8 +2,7 @@
 
 import pytest
 
-from services.models import User
-from services.storage import Table
+from services.models import AdminRequest, Credential, User
 from services.users import (
     AlreadyAdmin, InvalidName, LastAdmin, NameTaken, NotAdmin, RequestClosed, RequestPending,
     SelfDeactivation, SelfDelete, UserManager, UserNotFound, WeakPassword, WrongPassword,
@@ -62,9 +61,25 @@ def test_register_errors(m, bob, name, password, error):
         m.add_user(name, password)
 
 
+def test_failed_register_saves_nothing(m, storage, bob):
+    before = len(storage.find(Credential))
+    with pytest.raises(NameTaken):
+        m.add_user("bob", "password9")
+    assert len(storage.find(Credential)) == before  # no orphan password left behind
+
+
+def test_failed_delete_rolls_back(m, storage, admin, bob):
+    r = m.request_admin(bob.id)
+    storage.delete(User, id=bob.id)  # user vanishes, but their request is still there
+    with pytest.raises(UserNotFound):
+        m.delete_user(admin.id, bob.id)
+    assert storage.get(AdminRequest, r.id) is not None  # the request delete was rolled back
+
+
 def test_hash_never_in_user(storage, bob):
     assert "password2" not in str(bob.model_dump())
-    assert storage.get(Table.USERS, bob.id)["hashed_pass"] != "password2"
+    assert storage.get(Credential, bob.id).hashed_pass != "password2"
+    assert "hashed_pass" not in User.model_fields
 
 
 # --- login ---
@@ -128,7 +143,8 @@ def test_delete_user(m, storage, admin, bob):
     m.delete_user(admin.id, bob.id)
     assert m.get_user(bob.id) is None
     assert m.login("bob", "password2") is None
-    assert storage.get(Table.ADMIN_REQUESTS, r.id) is None  # their requests go too
+    assert storage.get(AdminRequest, r.id) is None  # their requests go too
+    assert storage.get(Credential, bob.id) is None  # and their password
     with pytest.raises(UserNotFound):
         m.delete_user(admin.id, bob.id)
     assert m.add_user("Bob", "password9").name == "Bob"  # name is free again

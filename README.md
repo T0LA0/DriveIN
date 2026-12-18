@@ -172,6 +172,4 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for details.
 ---
 <div align="center">
 
-Typeset in [Sora](https://github.com/sora-xor/sora-font) and [Inter](https://rsms.me/inter/), both under the SIL Open Font License.
-
 </div>

@@ -165,10 +165,11 @@ uv run pytest
 
 ## License
 
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
 
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 ---
-
 <div align="center">
 
 Typeset in [Sora](https://github.com/sora-xor/sora-font) and [Inter](https://rsms.me/inter/), both under the SIL Open Font License.

@@ -70,3 +70,12 @@ class StorageInterface(Protocol):
         ...
 
 
+def __getattr__(name: str) -> Any:
+    if name == "SqlStorage":
+        from services.sql_storage import SqlStorage
+
+        return SqlStorage
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+

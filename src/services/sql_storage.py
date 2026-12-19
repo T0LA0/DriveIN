@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 from services.db import connect
 from services.models import FrozenModel
-from services.storage import TABLES, Fields
+from services.storage import TABLES, Fields, StorageInterface
 
 SQL_SS_TIMESTAMPOFFSET = -155
 DUPLICATE_ERRORS = ("(2627)","(2601)")
@@ -50,7 +50,7 @@ def _where(model: type[FrozenModel], equals: Fields) -> tuple[list[str], list[An
 # None becomes `col IS NULL` (no parameter) because `col = NULL` never matches in SQL.
 # Returning a list of clauses lets find(), delete(), and update() all reuse this helper.
 
-class SqlStorage:
+class SqlStorage(StorageInterface):
     def __init__(self,conn: pyodbc.Connection | None = None) -> None:
         self._conn = conn or connect()
         self._conn.add_output_converter(SQL_SS_TIMESTAMPOFFSET,_decode_dto)

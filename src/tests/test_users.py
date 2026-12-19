@@ -4,7 +4,7 @@ import pytest
 
 from services.models import AdminRequest, Credential, Session, User, utcnow
 from services.users import (
-    AlreadyAdmin, InvalidName, LastAdmin, NameTaken, NotAdmin, RequestClosed, RequestPending,
+    AdminDelete, AlreadyAdmin, InvalidName, LastAdmin, NameTaken, NotAdmin, RequestClosed, RequestPending,
     SelfDeactivation, SelfDelete, UserManager, UserNotFound, WeakPassword, WrongPassword,
 )
 
@@ -87,13 +87,10 @@ def test_login(m, bob):
     assert m.login("nobody", "password2") is None
 
 
-def test_login_sets_last_login(m, bob):
-    assert bob.last_login is None
-    assert m.login("bob", "wrong-pass") is None
+def test_starting_a_session_sets_last_login(m, bob):
     assert m.get_user(bob.id).last_login is None
-    user = m.login("bob", "password2")
-    assert user.last_login is not None
-    assert m.get_user(bob.id).last_login == user.last_login
+    m.start_session(bob.id)
+    assert m.get_user(bob.id).last_login is not None
 
 
 def test_deactivated_user_cannot_login(m, admin, bob):
@@ -107,15 +104,6 @@ def test_change_password(m, bob):
     with pytest.raises(WeakPassword):
         m.change_password(bob.id, "password2", "short")
     m.change_password(bob.id, "password2", "newpass99")
-    assert m.login("bob", "newpass99")
-
-
-def test_reset_password(m, admin, bob):
-    with pytest.raises(NotAdmin):
-        m.reset_password(bob.id, admin.id, "hacked123")
-    with pytest.raises(UserNotFound):
-        m.reset_password(admin.id, "deadbeef", "newpass99")
-    m.reset_password(admin.id, bob.id, "newpass99")
     assert m.login("bob", "newpass99")
 
 
@@ -144,6 +132,17 @@ def test_delete_user(m, storage, admin, bob):
     with pytest.raises(UserNotFound):
         m.delete_user(admin.id, bob.id)
     assert m.add_user("Bob", "password9").name == "Bob"
+
+
+def test_admin_cannot_delete_another_admin(m, admin, bob):
+    m.change_level(admin.id, bob.id, ADMIN)
+    with pytest.raises(AdminDelete):
+        m.delete_user(admin.id, bob.id)
+    m.set_active(admin.id, bob.id, False)
+    with pytest.raises(AdminDelete):
+        m.delete_user(admin.id, bob.id)
+    m.set_active(admin.id, bob.id, True)
+    assert m.login("bob", "password2")
 
 
 def test_last_admin_is_protected(m, admin, bob):
@@ -201,7 +200,7 @@ def test_cannot_approve_deactivated_user(m, admin, bob):
 
 def test_session_finds_its_user_until_ended(m, bob, storage):
     token = m.start_session(bob.id)
-    assert m.check_session(token) == bob
+    assert m.check_session(token).id == bob.id
     assert m.check_session("made-up") is None
     assert token not in str(storage.find(Session))
     m.end_session(token)
@@ -218,7 +217,6 @@ def test_session_expires(m, bob, storage):
     lambda m, admin, bob: m.set_active(admin.id, bob.id, False),
     lambda m, admin, bob: m.delete_user(admin.id, bob.id),
     lambda m, admin, bob: m.change_password(bob.id, "password2", "new-password"),
-    lambda m, admin, bob: m.reset_password(admin.id, bob.id, "new-password"),
 ])
 def test_session_dies_with_account_or_password(m, admin, bob, action):
     token = m.start_session(bob.id)

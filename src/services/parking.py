@@ -86,17 +86,12 @@ class ParkingService:
                 self.storage.add(Spot(section_id=sec.id, label=f"{sec.prefix}{number}", active=active))
         return sec
     
-    def add_spots(self, actor_id: str, section_id: str, count: int) -> None:
+    def edit_section(self, actor_id: str, section_id: str, name: str, prefix: str, spots: int) -> None:
+        """Spots that already exist keep their labels; a new prefix is for spots added later.
+        A lower spot count removes the last spots, and is refused if a car is parked in one of them."""
         self.check_admin(actor_id)
-        if count < 1 or len(self.list_spots(section_id)) + count > MAX_SPOTS:
-            raise InvalidSection(f"A section can have up to {MAX_SPOTS} spots.")
-        with self.storage.transaction():
-            for _ in range(count):
-                self.add_spot(actor_id, section_id)
-
-    def edit_section(self, actor_id: str, section_id: str, name: str, prefix: str) -> None:
-        """Spots that already exist keep their labels; a new prefix is for spots added later."""
-        self.check_admin(actor_id)
+        if not 0 <= spots <= MAX_SPOTS:
+            raise InvalidSection(f"A section can have 0 to {MAX_SPOTS} spots.")
         try:
             new = Section(name=name.strip(), prefix=prefix.strip())
         except ValidationError as e:
@@ -106,6 +101,12 @@ class ParkingService:
                 raise SectionExists(f"A section named '{new.name}' already exists.")
             if not self.storage.update(Section, section_id, {"name": new.name, "prefix": new.prefix}):
                 raise SectionNotFound("This section no longer exists.")
+            current = self.list_spots(section_id)
+            for _ in range(spots - len(current)):
+                self.add_spot(actor_id, section_id)
+            parked = [s.label for s in current[spots:] if not self.storage.delete(Spot, id=s.id, occupied_since=None)]
+            if parked:
+                raise SpotOccupied(f"Can't go down to {spots} spots, a car is parked in {', '.join(parked)}.")
 
     def occupy(self, actor_id: str, spot_id: str) -> None:
         self.check_user(actor_id)

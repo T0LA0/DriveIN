@@ -43,8 +43,7 @@ def spot(p, admin, sec):
 @pytest.mark.parametrize("action", [
     lambda p, actor, sec, spot: p.add_section(actor, "Roof", "R"),
     lambda p, actor, sec, spot: p.add_spot(actor, sec.id),
-    lambda p, actor, sec, spot: p.add_spots(actor, sec.id, 2),
-    lambda p, actor, sec, spot: p.edit_section(actor, sec.id, "X", "X"),
+    lambda p, actor, sec, spot: p.edit_section(actor, sec.id, "X", "X", 1),
     lambda p, actor, sec, spot: p.set_section_active(actor, sec.id, False),
     lambda p, actor, sec, spot: p.delete_spot(actor, spot.id),
     lambda p, actor, sec, spot: p.delete_section(actor, sec.id),
@@ -268,24 +267,34 @@ def test_deactivated_staff_can_do_nothing(p, users, admin, bob, spot, action):
         action(p, bob, spot)
 
 
-def test_add_spots(p, admin, sec, spot):
-    p.add_spots(admin, sec.id, 3)
-    assert [s.label for s in p.list_spots(sec.id)] == ["A-1", "A-2", "A-3", "A-4"]
-    for wrong in (0, MAX_SPOTS):
+def test_edit_spot_count(p, admin, sec, spot):
+    def labels():
+        return [s.label for s in p.list_spots(sec.id)]
+
+    p.edit_section(admin, sec.id, "Ground", "A-", 4)
+    assert labels() == ["A-1", "A-2", "A-3", "A-4"]
+    p.occupy(admin, p.list_spots(sec.id)[2].id)
+    with pytest.raises(SpotOccupied, match="A-3"):
+        p.edit_section(admin, sec.id, "Renamed", "A-", 1)
+    assert labels() == ["A-1", "A-2", "A-3", "A-4"]
+    assert p.get_section(sec.id).name != "Renamed"
+    p.edit_section(admin, sec.id, "Ground", "A-", 3)
+    assert labels() == ["A-1", "A-2", "A-3"]
+    for wrong in (-1, MAX_SPOTS + 1):
         with pytest.raises(InvalidSection):
-            p.add_spots(admin, sec.id, wrong)
+            p.edit_section(admin, sec.id, "Ground", "A-", wrong)
 
 
 def test_edit_section(p, admin, sec, spot):
     p.add_section(admin, "Roof", "R")
-    p.edit_section(admin, sec.id, "Basement", "B")
-    p.edit_section(admin, sec.id, "basement", "B")  # its own name is not a duplicate
+    p.edit_section(admin, sec.id, "Basement", "B", 1)
+    p.edit_section(admin, sec.id, "basement", "B", 1)  # its own name is not a duplicate
     assert p.get_section(sec.id).name == "basement"
     p.add_spot(admin, sec.id)
     assert {s.label for s in p.list_spots(sec.id)} == {"A-1", "B2"}
     with pytest.raises(SectionExists):
-        p.edit_section(admin, sec.id, "roof", "B")
+        p.edit_section(admin, sec.id, "roof", "B", 1)
     with pytest.raises(InvalidSection):
-        p.edit_section(admin, sec.id, " ", "B")
+        p.edit_section(admin, sec.id, " ", "B", 1)
     with pytest.raises(SectionNotFound):
-        p.edit_section(admin, MISSING, "New", "N")
+        p.edit_section(admin, MISSING, "New", "N", 1)

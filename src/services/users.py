@@ -23,6 +23,7 @@ class UserNotFound(UserError): ...
 class NotAdmin(UserError): ...
 class SelfDeactivation(UserError): ...
 class SelfDelete(UserError): ...
+class AdminDelete(UserError): ...
 class LastAdmin(UserError): ...
 class InvalidName(UserError): ...
 class AlreadyAdmin(UserError): ...
@@ -79,7 +80,9 @@ class UserManager:
             self.storage.delete(AdminRequest, user_id=user_id)
             self.storage.delete(Credential, id=user_id)
             self.storage.delete(Session, user_id=user_id)
-            if self.storage.delete(User, id=user_id) == 0:
+            if self.storage.delete(User, id=user_id, lvl=User.Level.USER) == 0:
+                if self.get_user(user_id):
+                    raise AdminDelete("You can't delete an admin.")
                 raise UserNotFound("No such user.")
     
     def login(self, name: str, password: str) -> User | None:
@@ -89,13 +92,14 @@ class UserManager:
         credential = self.storage.get(Credential, users[0].id)
         if credential is None or not verify_password(password, credential.hashed_pass):
             return None
-        now = utcnow()
-        self.storage.update(User, users[0].id, {"last_login": now})
-        return users[0].model_copy(update={"last_login": now})
+        return users[0]
 
     def start_session(self, user_id: str) -> str:
         token = secrets.token_urlsafe(32)
-        self.storage.add(Session(id=hash_password(token), user_id=user_id, expires_at=utcnow() + SESSION_LENGTH))
+        now = utcnow()
+        with self.storage.transaction():
+            self.storage.add(Session(id=hash_password(token), user_id=user_id, expires_at=now + SESSION_LENGTH))
+            self.storage.update(User, user_id, {"last_login": now})
         return token
 
     def check_session(self, token: str) -> User | None:
@@ -143,16 +147,6 @@ class UserManager:
             raise LastAdmin("This is the last active admin.")
         if not self.storage.update(User, user_id, {"lvl": lvl}):
             raise UserNotFound("No such user.")
-
-    def reset_password(self, actor_id: str, user_id: str, new: str) -> None:
-        if not self.is_admin(actor_id):
-            raise NotAdmin("Only an active admin can do this.")
-        
-        check_password_rules(new)
-        with self.storage.transaction():
-            if not self.storage.update(Credential, user_id, {"hashed_pass": hash_password(new)}):
-                raise UserNotFound("No such user.")
-            self.storage.delete(Session, user_id=user_id)
 
     def request_admin(self, user_id: str) -> AdminRequest:
         user = self.get_user(user_id)

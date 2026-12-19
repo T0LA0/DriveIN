@@ -20,15 +20,15 @@ class State:
 state = cast(State, st.session_state)
 
 
-def attempt(action: Callable[..., object], *args: object) -> bool:
+def attempt(action: Callable[..., object], *args: object, show: Callable[[str], object] = st.error) -> bool:
     """Run a service action. If it is refused, show why and return False."""
     try:
         with st.spinner("Saving..."):
             action(*args)
     except StorageUnavailable:
-        st.error("The database is not answering. Nothing was saved, try again.")
+        show("The database is not answering. Your change may not be saved, check it before trying again.")
         return False
     except (ParkingError, UserError) as e:
-        st.error(str(e))
+        show(str(e))
         return False
     return True

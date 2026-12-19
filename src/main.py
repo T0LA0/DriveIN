@@ -24,9 +24,9 @@ st.html("""<style>
 .stApp { background: radial-gradient(circle at 50% 15%, rgb(244 80 90 / var(--glow, 0.12)), transparent 60%), #1b1b1f }
 .stAppHeader { background: transparent }
 button[kind^="primary"]:hover { background: #ff6a72; border-color: #ff6a72 }
-@keyframes appear { from { opacity: 0; scale: 0.96; translate: 0 -6px } }
+@keyframes appear { from { opacity: 0; translate: 0 -0.75rem } }
 @keyframes fade { from { opacity: 0 } }
-[data-testid="stPopoverBody"] { animation: appear 0.16s ease-out }
+[data-testid="stPopoverBody"] { animation: appear 0.22s cubic-bezier(0.2, 0, 0, 1) }
 [role="tabpanel"], [class*="st-key-spot-"] { animation: fade 0.2s ease-out }
 .stButton button, .stPopover button, .stFormSubmitButton button { transition: scale 0.1s ease-out, background-color 0.15s, border-color 0.15s, transform 0.12s, filter 0.12s }
 .stButton button:active, .stPopover button:active, .stFormSubmitButton button:active { scale: 0.95 }

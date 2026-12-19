@@ -41,11 +41,12 @@ def sign_up(app, *values):
 
 def test_sign_up_log_out_log_in(app):
     sign_up(app, "Bob", "password1", "password1")
-    assert app.subheader[0].value == "Welcome, Bob"
+    assert app.caption[0].value == "Welcome, Bob"
+    assert app.session_state["user"].last_login is not None
     click(app, "Log out")
     assert "user" not in app.session_state
     login(app, "bob", "password1")
-    assert app.subheader[0].value == "Welcome, Bob"
+    assert app.caption[0].value == "Welcome, Bob"
 
 
 def test_wrong_login_stays_out(app):
@@ -78,14 +79,14 @@ def test_works_after_code_reload(app, monkeypatch):
     sign_up(app, "Bob", "password1", "password1")
     assert app.error[0].value == "The name 'Bob' is taken."
     login(app, "Bob", "password1")
-    assert app.subheader[0].value == "Welcome, Bob"
+    assert app.caption[0].value == "Welcome, Bob"
 
 
 def test_refresh_keeps_login_until_log_out(app, monkeypatch):
     sign_up(app, "Bob", "password1", "password1")
     monkeypatch.setattr(type(st.context), "cookies", {"token": app.session_state["token"]})  # the browser now holds the cookie
     refreshed = AppTest.from_file(MAIN).run()
-    assert refreshed.subheader[0].value == "Welcome, Bob"
+    assert refreshed.caption[0].value == "Welcome, Bob"
     click(refreshed, "Log out")
     assert "user" not in refreshed.session_state
     assert "user" not in AppTest.from_file(MAIN).run().session_state
@@ -111,6 +112,17 @@ def test_dashboard_marks_spots(app):
     app.run()
     click(app, "Mark as occupied")
     assert [s.occupied for s in parking.list_spots(section.id)] == [True, False]
+
+
+def test_dashboard_stays_on_the_chosen_section(app):
+    me, parking, _ = first_admin(app)
+    parking.add_section(me, "Ground", "A-", spots=1)
+    roof = parking.add_section(me, "Roof", "R-", spots=1)
+    app.run()
+    app.selectbox[0].select(roof.id).run()
+    click(app, "Mark as occupied")
+    assert app.selectbox[0].value == roof.id
+    assert parking.list_spots(roof.id)[0].occupied
 
 
 def test_settings_tabs_are_for_admins(app):
@@ -141,3 +153,37 @@ def test_dead_database_shows_a_message_not_a_crash(app, monkeypatch):
     app.run()
     assert not app.exception
     assert "not answering" in app.error[0].value
+
+
+def test_dashboard_says_when_a_click_is_not_saved(app, monkeypatch):
+    me, parking, _ = first_admin(app)
+    spot = parking.list_spots(parking.add_section(me, "Ground", "A-", spots=1).id)[0]
+    app.run()
+    parking.occupy(me, spot.id)  # someone else was faster
+    click(app, "Mark as occupied")
+    assert "already" in app.toast[0].value
+
+    def dead(*args, **kwargs):
+        raise StorageUnavailable
+
+    monkeypatch.setattr(sys.modules["tests.conftest"].FakeStorage, "update", dead)
+    click(app, "Mark as free")
+    assert "not answering" in app.toast[0].value
+
+
+def test_only_admins_see_other_users(app):
+    me, parking, _ = first_admin(app)
+    parking.occupy(me, parking.list_spots(parking.add_section(me, "Ground", "A-", spots=1).id)[0].id)
+
+    def everything_shown():
+        return " ".join(str(e.value) for e in [*app.text, *app.caption, *app.markdown, *app.subheader])
+
+    app.run()
+    assert "By Boss" in everything_shown()
+    click(app, "Log out")
+    sign_up(app, "Bob", "password1", "password1")
+    assert "Occupied for" in everything_shown()
+    assert "Boss" not in everything_shown()
+    click(app, "Settings")
+    assert not app.tabs
+    assert "Boss" not in everything_shown()

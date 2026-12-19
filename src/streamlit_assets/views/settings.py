@@ -45,23 +45,18 @@ def delete_user(user: User) -> None:
 @st.dialog("Edit section", position="right")
 def edit_section(section: Section) -> None:
     spots = parking.list_spots(section.id)
-    labels = {s.id: s.label for s in spots}
     with st.form(f"edit-{section.id}", border=False):
         name = st.text_input("Name", section.name, max_chars=30)
         prefix = st.text_input("Spot prefix", section.prefix, max_chars=5, help="Only used for spots you add later.")
-        count = st.number_input("Add spots", min_value=0, max_value=MAX_SPOTS, value=0)
-        remove = st.multiselect(
-            "Remove spots",
-            [s.id for s in spots if not s.occupied],
-            format_func=lambda id: labels[id],
-            help="Occupied spots can't be removed.",
+        count = st.number_input(
+            "Number of spots",
+            min_value=0,
+            max_value=MAX_SPOTS,
+            value=len(spots),
+            help="A lower number removes the last spots. They must be empty.",
         )
         if st.form_submit_button("Save", type="primary", width="stretch"):
-            if (
-                attempt(parking.edit_section, me, section.id, name, prefix)
-                and all(attempt(parking.delete_spot, me, id) for id in remove)
-                and (not count or attempt(parking.add_spots, me, section.id, count))
-            ):
+            if attempt(parking.edit_section, me, section.id, name, prefix, count):
                 st.rerun()
     if st.button("Deactivate" if section.active else "Activate", key=f"active-{section.id}", width="stretch"):
         if attempt(parking.set_section_active, me, section.id, not section.active):
@@ -77,14 +72,10 @@ def user_menu(user: User) -> None:
     if st.button("Make normal user" if is_admin else "Make admin", key=f"level-{user.id}", width="stretch"):
         if attempt(users.change_level, me, user.id, User.Level.USER if is_admin else User.Level.ADMIN):
             st.rerun()
-    with st.form(f"reset-{user.id}", border=False, clear_on_submit=True):
-        new = st.text_input("New password", type="password", help=PASSWORD_HELP)
-        if st.form_submit_button("Reset password", width="stretch") and attempt(users.reset_password, me, user.id, new):
-            st.success("Password reset.")
     if st.button("Deactivate" if user.active else "Activate", key=f"active-{user.id}", width="stretch"):
         if attempt(users.set_active, me, user.id, not user.active):
             st.rerun()
-    if st.button("Delete", key=f"delete-{user.id}", type="primary", width="stretch"):
+    if not is_admin and st.button("Delete", key=f"delete-{user.id}", type="primary", width="stretch"):
         delete_user(user)
 
 

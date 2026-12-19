@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 
-from services.models import FrozenModel
-from services.storage import TABLES, Fields, TableName
+from services.models import AdminRequest, Credential, FrozenModel, Section, Spot, User
+from services.sql_storage import SqlStorage
+from services.storage import TABLES, Fields, StorageInterface, TableName
 
 UNIQUE = {TableName.USERS: [("name",)], TableName.SECTIONS: [("name",)], TableName.SPOTS: [("section_id", "label")]}
 
@@ -76,6 +77,18 @@ class FakeStorage:
             raise
 
 
-@pytest.fixture(params=[FakeStorage])  # add a real storage class here and every test runs on it too
-def storage(request: pytest.FixtureRequest) -> FakeStorage:
-    return request.param()
+def _clear_sql(s: SqlStorage) -> None:
+    # child tables first so foreign keys don't block deletion
+    for model in (Spot, Section, AdminRequest, Credential, User):
+        s.delete(model)
+
+
+@pytest.fixture(params=[FakeStorage, SqlStorage])  # add a real storage class here and every test runs on it too
+def storage(request: pytest.FixtureRequest) -> Generator[StorageInterface]:
+    instance = request.param()
+    if isinstance(instance, SqlStorage):
+        _clear_sql(instance)
+    yield instance
+    if isinstance(instance, SqlStorage):
+        _clear_sql(instance)
+        instance.close()

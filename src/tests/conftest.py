@@ -80,17 +80,24 @@ class FakeStorage(StorageInterface):
 
 
 def _clear_sql(s: SqlStorage) -> None:
-    # child tables first so foreign keys don't block deletion
-    for model in (Spot, Section, Session, AdminRequest, Credential, User):
-        s.delete(model)
+    s._exec("TRUNCATE TABLE spots, sections, sessions, admin_requests, credentials, users")
+    s._commit()
 
 
-@pytest.fixture(params=[FakeStorage, SqlStorage])  # add a real storage class here and every test runs on it too
+@pytest.fixture(scope="session")
+def _sql_storage() -> Generator[SqlStorage]:
+    s = SqlStorage()
+    yield s
+    _clear_sql(s)
+    s.close()
+
+
+@pytest.fixture(params=["fake", "sql"])  # every test runs on both FakeStorage and real Supabase SqlStorage
 def storage(request: pytest.FixtureRequest) -> Generator[StorageInterface]:
-    instance = request.param()
-    if isinstance(instance, SqlStorage):
-        _clear_sql(instance)
-    yield instance
-    if isinstance(instance, SqlStorage):
-        _clear_sql(instance)
-        instance.close()
+    if request.param == "fake":
+        yield FakeStorage()
+        return
+    s: SqlStorage = request.getfixturevalue("_sql_storage")
+    _clear_sql(s)
+    yield s
+    _clear_sql(s)

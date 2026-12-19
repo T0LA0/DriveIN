@@ -14,6 +14,7 @@ MAIN = str(Path(__file__).parents[1] / "main.py")
 
 @pytest.fixture
 def app(monkeypatch):
+    monkeypatch.setenv("USE_FAKE_STORAGE", "1")
     monkeypatch.setattr(type(st.context), "cookies", {})  # AppTest fakes every cookie
     st.cache_resource.clear()
     return AppTest.from_file(MAIN).run()

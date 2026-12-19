@@ -1,21 +1,35 @@
+import os
+
 import streamlit as st
+from dotenv import load_dotenv
 
 from services.parking import ParkingService
-from services.storage import StorageUnavailable
+from services.storage import SqlStorage, StorageUnavailable
 from services.users import SESSION_LENGTH, UserManager
 from state import state
 from streamlit_assets.github_link import show_github_link
 from tests.conftest import FakeStorage
 
-
+load_dotenv()
 
 
 @st.cache_resource
 def get_tables() -> dict:
     return {}
 
-storage = FakeStorage()
-storage.tables = get_tables()
+
+@st.cache_resource
+def get_conn():
+    from services.db import connect
+
+    return connect()
+
+
+if os.getenv("DATABASE_URL") and not os.getenv("USE_FAKE_STORAGE"):
+    storage = SqlStorage(get_conn())
+else:
+    storage = FakeStorage()
+    storage.tables = get_tables()
 
 state.users = UserManager(storage)
 state.parking = ParkingService(storage, state.users)

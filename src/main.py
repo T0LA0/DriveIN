@@ -1,13 +1,14 @@
+from pathlib import Path
+
 import streamlit as st
 
 from services.parking import ParkingService
 from storage import StorageUnavailable
 from services.users import SESSION_LENGTH, UserManager
 from state import state
-from streamlit_assets.github_link import show_github_link
 from tests.conftest import FakeStorage
 
-
+STATIC = Path(__file__).parent / "streamlit_assets" / "static"
 
 
 @st.cache_resource
@@ -20,18 +21,7 @@ storage.tables = get_tables()
 state.users = UserManager(storage)
 state.parking = ParkingService(storage, state.users)
 
-st.html("""<style>
-.stApp { background: radial-gradient(circle at 50% 15%, rgb(244 80 90 / var(--glow, 0.12)), transparent 60%), #1b1b1f }
-.stAppHeader { background: transparent }
-button[kind^="primary"]:hover { background: #ff6a72; border-color: #ff6a72 }
-@keyframes appear { from { opacity: 0; translate: 0 -0.75rem } }
-@keyframes fade { from { opacity: 0 } }
-[data-testid="stPopoverBody"] { animation: appear 0.22s cubic-bezier(0.2, 0, 0, 1) }
-[role="tabpanel"], [class*="st-key-spot-"] { animation: fade 0.2s ease-out }
-.stButton button, .stPopover button, .stFormSubmitButton button { transition: scale 0.1s ease-out, background-color 0.15s, border-color 0.15s, transform 0.12s, filter 0.12s }
-.stButton button:active, .stPopover button:active, .stFormSubmitButton button:active { scale: 0.95 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
-</style>""")
+st.html(STATIC / "style.css")
 
 try:
     token = st.session_state.get("token") or st.context.cookies.get("token")
@@ -62,7 +52,6 @@ try:
     if "user" in st.session_state:
         st.set_page_config(layout="wide")
         page = st.navigation([home, settings], position="hidden")
-        st.html("<style>.st-key-corner { position: fixed; top: 0.9rem; right: 1.25rem; width: auto; z-index: 999999 }</style>")
         with st.container(key="corner", horizontal=True):
             other = home if page == settings else settings
             if st.button(other.title, icon=":material/dashboard:" if other == home else ":material/settings:"):
@@ -76,7 +65,7 @@ try:
 
     if page != home:
         st.session_state.pop("board_loaded", None)
-    show_github_link()
+    st.html(STATIC / "github.html")
     page.run()
 except StorageUnavailable:
     st.error("The database is not answering right now.", icon=":material/cloud_off:")

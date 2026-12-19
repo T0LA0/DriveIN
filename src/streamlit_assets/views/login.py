@@ -10,18 +10,6 @@ LOGO = Path(__file__).parents[3] / "assets" / "logo.png"
 
 users = state.users
 
-st.html("""<style>
-:root { --glow: 0.3 }
-.st-key-brand [data-testid=stElementToolbar] { display: none }
-.st-key-brand h1 {
-    background: linear-gradient(90deg, #ff9a52, #f4505a 55%, #ee4a8c);
-    background-clip: text;
-    color: transparent;
-    font-size: 4rem;
-    letter-spacing: -0.035em;
-}
-</style>""")
-
 st.space(48)
 with st.container(horizontal_alignment="center"), st.container(width=480):
     with st.container(key="brand", horizontal=True, horizontal_alignment="center", vertical_alignment="center"):

@@ -38,19 +38,6 @@ def spot_menu(spot: Spot, names: dict[str, str]) -> None:
         st.button("Activate", key=f"open-{spot.id}", width="stretch", on_click=save, args=(reopen, spot))
 
 
-LOT = """<style>
-.st-key-lot { max-height: max(18rem, 100dvh - 18.5rem); overflow-y: auto }
-.st-key-lot [data-testid="stGridCell"] { padding: 1.25rem 0; border-bottom: 2px dashed #5a5a64 }
-[class*="st-key-spot-"] { padding: 0 0.4rem; border: solid #5a5a64; border-width: 0 1px }
-[class*="st-key-spot-"] button { height: 6rem }
-[class*="st-key-spot-"] button > div > div[aria-hidden="true"] { display: none }
-[class*="st-key-spot-Closed"] button { opacity: 0.5 }
-[class*="st-key-spot-"] button:is(:hover, [aria-expanded="true"]) { outline: 2px solid rgb(255 255 255 / 0.5) }
-[class*="st-key-spot-Occupied"] button { color: #1b1b1f; animation: park 0.4s cubic-bezier(0.2, 0, 0, 1) }
-@keyframes park { from { opacity: 0; translate: 0 2rem } }
-.st-key-headline h2, [class*="st-key-spot-Occupied"] button:is(*, :hover) { background: linear-gradient(120deg, #ff9a52, #f4505a 55%, #ee4a8c) }
-.st-key-headline h2 { background-clip: text; color: transparent }
-</style>"""
 ICONS = {"Free": None, "Occupied": ":material/directions_car:", "Closed": ":material/block:"}
 
 
@@ -145,5 +132,4 @@ def show_lot(sections: dict[str, Section], chosen: str, spots: list[Spot], names
                     spot_menu(spot, names)
 
 
-st.html(LOT)
 dashboard()

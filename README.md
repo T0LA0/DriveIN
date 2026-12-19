@@ -161,7 +161,7 @@ uv run pytest
 - [x] Data models and storage interface
 - [x] User accounts, admin rights and admin requests
 - [x] Sections and spots service
-- [ ] Streamlit login and first-run setup
+- [x] Streamlit login and first-run setup
 - [ ] Live dashboard
 - [ ] Layout editor for admins
 - [ ] Settings page

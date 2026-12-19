@@ -1,5 +1,3 @@
-"""Data models shared by services, views and storage backends. Pure data: no database code here."""
-
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Annotated
@@ -9,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 HexId = Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]
 Name = Annotated[str, Field(min_length=1, max_length=30)]
-HashedPass = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]  # SHA-256: 256 bits = 64 hex characters
+HashedPass = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]  
 
 
 def id_gen() -> str:
@@ -21,8 +19,6 @@ def utcnow() -> datetime:
 
 
 class FrozenModel(BaseModel):
-    """Read-only snapshot of a database row. Change data through the service, then read again."""
-
     model_config = ConfigDict(frozen=True)
 
 
@@ -55,9 +51,15 @@ class AdminRequest(FrozenModel):
     user_id: HexId
     status: Status = Status.PENDING
     created_at: datetime = Field(default_factory=utcnow)
-    decided_by: HexId | None = None  # admin who approved/denied; None while pending
+    decided_by: HexId | None = None
     decided_at: datetime | None = None
     id: HexId = Field(default_factory=id_gen)
+
+
+class Session(FrozenModel):
+    id: HashedPass  # the token's hash; the token itself is only in the user's browser
+    user_id: HexId
+    expires_at: datetime
 
 
 class Section(FrozenModel):
@@ -73,6 +75,7 @@ class Spot(FrozenModel):
     label: str  # e.g. "A-1"; set once when the spot is added, unique inside its section
     active: bool = True
     occupied_since: datetime | None = None  # None = free
+    occupied_by: HexId | None = None
     id: HexId = Field(default_factory=id_gen)
 
     @property
@@ -80,4 +83,3 @@ class Spot(FrozenModel):
         return self.occupied_since is not None
 
 
-print(id_gen())

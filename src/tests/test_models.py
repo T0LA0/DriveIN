@@ -1,5 +1,3 @@
-"""Tests for the rules inside the models (models.py)."""
-
 import pytest
 from pydantic import ValidationError
 
@@ -7,7 +5,6 @@ from services.models import AdminRequest, Credential, Section, Spot, User, id_ge
 from services.users import hash_password
 
 
-# --- ids and shared types ---
 def test_ids_are_8_hex_and_unique():
     ids = {User(name="a").id for _ in range(100)}
     assert len(ids) == 100
@@ -32,14 +29,12 @@ def test_times_are_utc_aware():
     assert User(name="a").created_at.tzinfo is not None
 
 
-# --- frozen ---
 def test_models_are_read_only():
     user = User(name="a")
     with pytest.raises(ValidationError):
         user.active = False  # type: ignore[misc]
 
 
-# --- User ---
 def test_user_defaults():
     user = User(name="a")
     assert (user.lvl, user.active, user.last_login) == (User.Level.USER, True, None)
@@ -61,19 +56,17 @@ def test_credential_hides_hash_when_printed():
 
 
 def test_hash_is_64_hex_characters():
-    assert len(hash_password("password1")) == 64  # SHA-256 = 256 bits = 64 hex
+    assert len(hash_password("password1")) == 64
     for bad in ["", "abc", "A" * 64, "g" * 64, "a" * 63, "a" * 65]:
         with pytest.raises(ValidationError):
             Credential(id=id_gen(), hashed_pass=bad)
 
 
-# --- AdminRequest ---
 def test_request_defaults():
     r = AdminRequest(user_id=id_gen())
     assert (r.status, r.decided_by, r.decided_at) == (AdminRequest.Status.PENDING, None, None)
 
 
-# --- Spot ---
 def test_spot_occupied_follows_occupied_since():
     spot = Spot(section_id=id_gen(), label="A1")
     assert not spot.occupied

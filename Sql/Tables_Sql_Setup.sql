@@ -1,6 +1,7 @@
 DROP TABLE IF EXISTS dbo.spots;          -- child of sections (and old Section)
 DROP TABLE IF EXISTS dbo.sections;       -- new table name
 DROP TABLE IF EXISTS dbo.Section;        -- old table name from before
+DROP TABLE IF EXISTS dbo.sessions;
 DROP TABLE IF EXISTS dbo.admin_requests;
 DROP TABLE IF EXISTS dbo.credentials;    -- child of users
 DROP TABLE IF EXISTS dbo.users;
@@ -30,6 +31,12 @@ CREATE TABLE dbo.admin_requests (
     decided_at DATETIMEOFFSET NULL
 );
 
+CREATE TABLE dbo.sessions (
+    id         CHAR(64)       PRIMARY KEY,
+    user_id    CHAR(8)        NOT NULL,
+    expires_at DATETIMEOFFSET NOT NULL
+);
+
 CREATE TABLE dbo.sections (
     id         CHAR(8)        PRIMARY KEY,
     name       NVARCHAR(30)   NOT NULL UNIQUE,
@@ -44,8 +51,7 @@ CREATE TABLE dbo.spots (
     label          NVARCHAR(50)   NOT NULL,
     active         BIT            NOT NULL DEFAULT 1,
     occupied_since DATETIMEOFFSET NULL,
-    CONSTRAINT FK_spots_section
-        FOREIGN KEY (section_id) REFERENCES dbo.sections(id),
+    occupied_by    CHAR(8)        NULL,
     CONSTRAINT UQ_spots_section_label
         UNIQUE (section_id, label)
 );

@@ -142,6 +142,14 @@ uv run streamlit run src/main.py
 
 Streamlit opens the app at `http://localhost:8501`.
 
+### Run in production
+
+Set this environment variable on the server so visitors see a generic error message instead of a traceback. The full traceback still goes to the server console.
+
+```bash
+STREAMLIT_CLIENT_SHOW_ERROR_DETAILS=none
+```
+
 ### Run the tests
 
 ```bash

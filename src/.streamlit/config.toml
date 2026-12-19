@@ -4,3 +4,15 @@ toolbarMode = 'minimal'
 
 [server]
 runOnSave = true
+
+# colors taken from assets/banner.svg
+[theme]
+base = "dark"
+primaryColor = "#f4505a"
+backgroundColor = "#1b1b1f"
+secondaryBackgroundColor = "#2a1a22"
+textColor = "#f2f2f4"
+greenColor = "#8fd0b5"
+baseRadius = "large"
+paddingTop = "2.5rem"
+font = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400..800&display=swap"

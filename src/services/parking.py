@@ -2,10 +2,15 @@ from typing import NamedTuple
 
 from services.storage import StorageInterface
 from services.models import Spot, Section, utcnow
-from services.users import NotAdmin, UserManager
+from services.users import NotAdmin, UserManager, UserNotFound
 from pydantic import ValidationError
 
-class ParkingError(Exception): ...
+MAX_SPOTS = 200
+
+
+class ParkingError(Exception):
+    """Base for every error below. The UI can catch this one and show str(error)."""
+
 
 class InvalidSection(ParkingError): ...
 class SectionExists(ParkingError): ...
@@ -25,14 +30,19 @@ class Counts(NamedTuple):
     occupied: int 
 
 
-class ParkingSerivce:
+class ParkingService:
     def __init__(self, storage: StorageInterface, users: UserManager) -> None:
         self.storage = storage
         self.users = users
 
     def check_admin(self, actor_id: str) -> None:
         if not self.users.is_admin(actor_id):
-            raise NotAdmin(actor_id)
+            raise NotAdmin("Only an active admin can do this.")
+
+    def check_user(self, user_id: str) -> None:
+        user = self.users.get_user(user_id)
+        if user is None or not user.active:
+            raise UserNotFound("Your account is not active.")
         
 
     def list_spots(self, section_id: str) -> list[Spot]:
@@ -51,71 +61,106 @@ class ParkingSerivce:
         self.check_admin(actor_id)
         section = self.storage.get(Section, section_id)
         if section is None:
-            raise SectionNotFound(section_id)
+            raise SectionNotFound("This section no longer exists.")
         taken = {spot.label for spot in self.list_spots(section_id)}
         number = len(taken) + 1
         while f"{section.prefix}{number}" in taken:
             number += 1
         spot = Spot(section_id=section_id, label=f"{section.prefix}{number}", active=section.active)
         if not self.storage.add(spot):
-            raise SpotLabelTaken(spot.label)
+            raise SpotLabelTaken(f"{spot.label} already exists, try again.")
         return spot
     
-    def add_section(self, actor_id: str, name: str, prefix: str, active: bool = True) -> Section:
+    def add_section(self, actor_id: str, name: str, prefix: str, active: bool = True, spots: int = 0) -> Section:
         self.check_admin(actor_id)
-        try:        
-            sec = Section(name=name, prefix=prefix, active=active)
+        if not 0 <= spots <= MAX_SPOTS:
+            raise InvalidSection(f"A section can start with 0 to {MAX_SPOTS} spots.")
+        try:
+            sec = Section(name=name.strip(), prefix=prefix.strip(), active=active)
         except ValidationError as e:
-            raise InvalidSection(str(e)) from e
-        if not self.storage.add(sec):
-            raise SectionExists(name)
+            raise InvalidSection("Name must be 1 to 30 characters.") from e
+        with self.storage.transaction():  # the section and all its spots, or nothing
+            if not self.storage.add(sec):
+                raise SectionExists(f"A section named '{sec.name}' already exists.")
+            for number in range(1, spots + 1):
+                self.storage.add(Spot(section_id=sec.id, label=f"{sec.prefix}{number}", active=active))
         return sec
     
-    def occupy(self, spot_id: str) -> None:
-        spot = self.storage.get(Spot, spot_id)
-        if spot is None:
-            raise SpotNotFound(spot_id)
-        if not spot.active:
-            raise SpotInactive(spot_id)
-        if not self.storage.update(Spot, spot_id, {"occupied_since": utcnow()}, only_if={"occupied_since": None}):
-            raise SpotOccupied(spot_id)
+    def add_spots(self, actor_id: str, section_id: str, count: int) -> None:
+        self.check_admin(actor_id)
+        if count < 1 or len(self.list_spots(section_id)) + count > MAX_SPOTS:
+            raise InvalidSection(f"A section can have up to {MAX_SPOTS} spots.")
+        with self.storage.transaction():
+            for _ in range(count):
+                self.add_spot(actor_id, section_id)
 
-    def free(self, spot_id: str) -> None:
+    def edit_section(self, actor_id: str, section_id: str, name: str, prefix: str) -> None:
+        """Spots that already exist keep their labels; a new prefix is for spots added later."""
+        self.check_admin(actor_id)
+        try:
+            new = Section(name=name.strip(), prefix=prefix.strip())
+        except ValidationError as e:
+            raise InvalidSection("Name must be 1 to 30 characters.") from e
+        with self.storage.transaction():
+            if any(s.id != section_id for s in self.storage.find(Section, name=new.name)):
+                raise SectionExists(f"A section named '{new.name}' already exists.")
+            if not self.storage.update(Section, section_id, {"name": new.name, "prefix": new.prefix}):
+                raise SectionNotFound("This section no longer exists.")
+
+    def occupy(self, actor_id: str, spot_id: str) -> None:
+        self.check_user(actor_id)
         spot = self.storage.get(Spot, spot_id)
         if spot is None:
-            raise SpotNotFound(spot_id)
+            raise SpotNotFound("This spot no longer exists.")
+        if not spot.active:
+            raise SpotInactive("This spot is closed.")
+        car = {"occupied_since": utcnow(), "occupied_by": actor_id}
+        # only_if re-checks both at save time: someone may have marked or closed it a moment ago
+        if not self.storage.update(Spot, spot_id, car, only_if={"occupied_since": None, "active": True}):
+            now = self.storage.get(Spot, spot_id)
+            if now is not None and not now.active:
+                raise SpotInactive("This spot is closed.")
+            raise SpotOccupied("This spot was already marked occupied.")
+
+    def free(self, actor_id: str, spot_id: str) -> None:
+        self.check_user(actor_id)
+        spot = self.storage.get(Spot, spot_id)
+        if spot is None:
+            raise SpotNotFound("This spot no longer exists.")
         if not spot.occupied:
-            raise SpotFree(spot_id)
-        self.storage.update(Spot, spot_id, {"occupied_since": None})
+            raise SpotFree("This spot is already free.")
+        self.storage.update(Spot, spot_id, {"occupied_since": None, "occupied_by": None})
 
     def set_spot_active(self, actor_id: str, spot_id: str, active: bool) -> None:
-        self.check_admin(actor_id)
+        self.check_user(actor_id)
         spot = self.storage.get(Spot, spot_id)
         if spot is None:
-            raise SpotNotFound(spot_id)
+            raise SpotNotFound("This spot no longer exists.")
         if active:
             section = self.storage.get(Section, spot.section_id)
             if section is None or not section.active:
-                raise SectionInactive(spot.section_id)
+                raise SectionInactive("This section is closed.")
             self.storage.update(Spot, spot_id, {"active": True})
         elif not self.storage.update(Spot, spot_id, {"active": False}, only_if={"occupied_since": None}):
-            raise SpotOccupied(spot_id)
+            raise SpotOccupied("A car is parked here.")
 
     def set_section_active(self, actor_id: str, section_id: str, active: bool) -> None:
         self.check_admin(actor_id)
         with self.storage.transaction():
             if not self.storage.update(Section, section_id, {"active": active}):
-                raise SectionNotFound(section_id)
+                raise SectionNotFound("This section no longer exists.")
             for spot in self.list_spots(section_id):
-                # ponytail: reactivating turns on every spot, even ones closed one by one for repair
+            
                 only_if = None if active else {"occupied_since": None}
                 if not self.storage.update(Spot, spot.id, {"active": active}, only_if=only_if):
-                    raise SpotOccupied(spot.id)  # rolls back the whole section
+                    raise SpotOccupied(f"A car is parked in {spot.label}.")
 
     def delete_spot(self, actor_id: str, spot_id: str) -> None:
         self.check_admin(actor_id)
         if self.storage.delete(Spot, id=spot_id, occupied_since=None) == 0:
-            raise SpotNotFound(spot_id) if self.storage.get(Spot, spot_id) is None else SpotOccupied(spot_id)
+            if self.storage.get(Spot, spot_id) is None:
+                raise SpotNotFound("This spot no longer exists.")
+            raise SpotOccupied("A car is parked here.")
 
     def delete_section(self, actor_id: str, section_id: str) -> None:
         self.check_admin(actor_id)
@@ -123,9 +168,9 @@ class ParkingSerivce:
             self.storage.delete(Spot, section_id=section_id, occupied_since=None)
             left = self.storage.find(Spot, section_id=section_id)
             if left:
-                raise SpotOccupied(left[0].id)  # rolls back the deleted spots
+                raise SpotOccupied(f"A car is parked in {left[0].label}.")
             if self.storage.delete(Section, id=section_id) == 0:
-                raise SectionNotFound(section_id)
+                raise SectionNotFound("This section no longer exists.")
 
     def find_free_spot(self) -> Spot | None:
         for section in self.list_sections(active_only=True):

@@ -1,65 +1,29 @@
-import os
 from pathlib import Path
 
 import streamlit as st
-from dotenv import load_dotenv
 
+from services.db import connect
 from services.parking import ParkingService
 from services.sql_storage import SqlStorage
 from storage import StorageUnavailable
-from services.users import SESSION_LENGTH, UserManager
-from state import state
-from tests.conftest import FakeStorage
+from services.users import UserManager
+from state import restore_login, state
 
 STATIC = Path(__file__).parent / "streamlit_assets" / "static"
-
-load_dotenv()
-
-
-@st.cache_resource
-def get_tables() -> dict:
-    return {}
 
 
 @st.cache_resource
 def get_conn():
-    from services.db import connect
-
     return connect()
 
-
-if os.getenv("DATABASE_URL") and not os.getenv("USE_FAKE_STORAGE"):
-    storage = SqlStorage(get_conn())
-else:
-    storage = FakeStorage()
-    storage.tables = get_tables()
-
-state.users = UserManager(storage)
-state.parking = ParkingService(storage, state.users)
 
 st.html(STATIC / "style.css")
 
 try:
-    token = st.session_state.get("token") or st.context.cookies.get("token")
-    if "user" not in st.session_state and token:
-        user = state.users.check_session(token)
-        if user:
-            state.user = user
-            state.token = token
-
-    if "token" in st.session_state:
-        max_age = int(SESSION_LENGTH.total_seconds())
-        st.html(
-            f"<script>document.cookie = 'token={state.token}; path=/; max-age={max_age}; samesite=strict'</script>",
-            unsafe_allow_javascript=True,
-        )
-
-    if "user" in st.session_state:
-        fresh = state.users.get_user(state.user.id)
-        if fresh and fresh.active:
-            state.user = fresh
-        else:
-            del state.user, state.token
+    storage = SqlStorage(get_conn())
+    state.users = UserManager(storage)
+    state.parking = ParkingService(storage, state.users)
+    restore_login()
 
     login = st.Page("streamlit_assets/views/login.py", title="Login")
     home = st.Page("streamlit_assets/views/home.py", title="Dashboard", default=True)

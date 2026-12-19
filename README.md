@@ -111,12 +111,12 @@ DriveIN/
 │   ├── services/
 │   │   ├── db.py                # Database connection helper
 │   │   ├── users.py             # Accounts, login, admin actions and requests
-│   │   └── parking.py           # Sections, spots and occupancy counts
+│   │   └── parking.py           # Sections and spots
 │   ├── streamlit_assets/
 │   │   ├── views/               # login, home and other Streamlit pages
 │   │   └── static/              # images
-│   ├── .streamlit/config.toml   # Streamlit settings
-│   └── tests/                   # pytest suite
+│   └── .streamlit/config.toml   # Streamlit settings
+├── tests/                       # pytest suite and its in-memory storage
 ├── proj_vault/                  # Design notes and diagrams
 ├── pyproject.toml
 └── README.md

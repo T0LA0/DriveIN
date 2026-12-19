@@ -10,6 +10,15 @@ button[kind^="primary"]:hover { background: #ff6a72; border-color: #ff6a72 }
 .stButton button:active, .stPopover button:active, .stFormSubmitButton button:active { scale: 0.95 }
 .st-key-corner { position: fixed; top: 0.9rem; right: 1.25rem; width: auto; z-index: 999999 }
 
+/* spinner, only when the app is busy for more than 0.8s */
+.stApp[data-test-script-state="running"]::after {
+    content: ""; position: fixed; top: 1.1rem; left: calc(50% - 0.9rem); width: 1.8rem; height: 1.8rem; z-index: 999999;
+    border: 3px solid rgb(255 255 255 / 0.15); border-top-color: #f4505a; border-radius: 50%; pointer-events: none;
+    opacity: 0; animation: show 0.2s 0.8s forwards, spin 0.8s linear infinite;
+}
+@keyframes show { to { opacity: 1 } }
+@keyframes spin { to { rotate: 1turn } }
+
 /* GitHub link */
 .github-link { position: fixed; top: 1rem; left: 1.25rem; z-index: 999999; }
 .github-link img { width: 36px; display: block; opacity: 0.6; transition: opacity 0.2s; }
@@ -34,6 +43,7 @@ button[kind^="primary"]:hover { background: #ff6a72; border-color: #ff6a72 }
 }
 
 /* dashboard */
+.st-key-top { max-height: 1.4rem }
 .st-key-lot { max-height: max(18rem, 100dvh - 18.5rem); overflow-y: auto }
 .st-key-lot [data-testid="stGridCell"] { padding: 1.25rem 0; border-bottom: 2px dashed #5a5a64 }
 [class*="st-key-spot-"] { padding: 0 0.4rem; border: solid #5a5a64; border-width: 0 1px }

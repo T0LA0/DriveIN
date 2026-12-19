@@ -61,11 +61,10 @@ def load() -> tuple[dict[str, Section], str, list[Spot], dict[str, User]]:
 @st.fragment(run_every=3)
 def dashboard() -> None:
     """Reruns by itself, so changes made by other people show up here."""
-    top = st.empty()
-    if "pending" in st.session_state:
-        with top:
+    with st.container(key="top", horizontal=True):
+        st.caption(f"Welcome, {state.user.name}", width="content")
+        if "pending" in st.session_state:
             attempt(lambda: st.session_state.pop("pending")(), show=st.toast)
-    top.caption(f"Welcome, {state.user.name}")
     try:
         # only the first load may show the placeholder; a slow refresh keeps the old board on screen
         data = load() if "board_loaded" in st.session_state else None

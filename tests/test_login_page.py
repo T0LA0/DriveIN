@@ -9,12 +9,32 @@ from streamlit.testing.v1 import AppTest
 from models import User
 from storage import StorageUnavailable
 
-MAIN = str(Path(__file__).parents[1] / "main.py")
+MAIN = str(Path(__file__).parents[1] / "src" / "main.py")
+
+
+def use_fake_storage(monkeypatch, tables):
+    """main.py always opens the real database, so swap it here: these tests must never reach it."""
+    import fake_storage
+    from services import db, sql_storage
+
+    def fake(conn):
+        storage = fake_storage.FakeStorage()
+        storage.tables = tables
+        return storage
+
+    monkeypatch.setattr(db, "connect", lambda: None)
+    monkeypatch.setattr(sql_storage, "SqlStorage", fake)
 
 
 @pytest.fixture
-def app(monkeypatch):
-    monkeypatch.setenv("USE_FAKE_STORAGE", "1")
+def tables():
+    return {}
+
+
+@pytest.fixture
+def app(monkeypatch, tables):
+    monkeypatch.setenv("DATABASE_URL", "")  # if the swap ever fails, there is still no real address to connect to
+    use_fake_storage(monkeypatch, tables)
     monkeypatch.setattr(type(st.context), "cookies", {})  # AppTest fakes every cookie
     st.cache_resource.clear()
     return AppTest.from_file(MAIN).run()
@@ -67,13 +87,14 @@ def test_bad_sign_up_stays_out(app, values):
     assert "user" not in app.session_state
 
 
-def test_works_after_code_reload(app, monkeypatch):
+def test_works_after_code_reload(app, monkeypatch, tables):
     """Saving a file makes Streamlit import our modules again, so every class is a new one. Accounts must survive."""
     sign_up(app, "Bob", "password1", "password1")
     click(app, "Log out")
     for name in list(sys.modules):
-        if name.startswith(("models", "storage", "services", "streamlit_assets", "tests")):
+        if name.startswith(("models", "storage", "services", "streamlit_assets", "fake_storage")):
             monkeypatch.delitem(sys.modules, name)
+    use_fake_storage(monkeypatch, tables)
     app.run()
     sign_up(app, "Eve", "short", "short")
     assert app.error[0].value == "Password must be at least 8 characters."
@@ -145,12 +166,29 @@ def test_deactivated_user_is_thrown_out(app):
     assert "user" not in app.session_state
 
 
+def test_password_change_elsewhere_logs_this_tab_out(app):
+    sign_up(app, "Bob", "password1", "password1")
+    app.session_state["users"].change_password(app.session_state["user"].id, "password1", "password2")
+    app.run()
+    assert "user" not in app.session_state
+
+
+def test_changing_my_own_password_keeps_me_logged_in(app):
+    sign_up(app, "Bob", "password1", "password1")
+    click(app, "Settings")
+    app.text_input[0].set_value("password1")
+    app.text_input[1].set_value("password2")
+    click(app, "Change")
+    app.run()
+    assert app.session_state["user"].name == "Bob"
+
+
 def test_dead_database_shows_a_message_not_a_crash(app, monkeypatch):
     def dead(*args, **kwargs):
         raise StorageUnavailable
 
     for method in ("find", "get"):
-        monkeypatch.setattr(sys.modules["tests.conftest"].FakeStorage, method, dead)
+        monkeypatch.setattr(sys.modules["fake_storage"].FakeStorage, method, dead)
     app.run()
     assert not app.exception
     assert "not answering" in app.error[0].value
@@ -167,7 +205,7 @@ def test_dashboard_says_when_a_click_is_not_saved(app, monkeypatch):
     def dead(*args, **kwargs):
         raise StorageUnavailable
 
-    monkeypatch.setattr(sys.modules["tests.conftest"].FakeStorage, "update", dead)
+    monkeypatch.setattr(sys.modules["fake_storage"].FakeStorage, "update", dead)
     click(app, "Mark as free")
     assert "not answering" in app.toast[0].value
 

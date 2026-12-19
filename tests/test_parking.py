@@ -2,7 +2,7 @@ import pytest
 
 from models import Section, Spot, User
 from services.parking import (
-    MAX_SPOTS, Counts, InvalidSection, ParkingService, SectionExists, SectionInactive, SectionNotFound,
+    MAX_SPOTS, InvalidSection, ParkingService, SectionExists, SectionInactive, SectionNotFound,
     SpotFree, SpotInactive, SpotLabelTaken, SpotNotFound, SpotOccupied,
 )
 from services.users import NotAdmin, UserManager, UserNotFound
@@ -71,12 +71,10 @@ def test_add_section_errors(p, admin, sec):
         p.add_section(admin, "", "B")
 
 
-def test_list_sections_sorted_and_active_only(p, admin, sec):
-    roof = p.add_section(admin, "roof", "R")
+def test_list_sections_sorted(p, admin, sec):
+    p.add_section(admin, "roof", "R")
     p.add_section(admin, "Basement", "B")
-    p.set_section_active(admin, roof.id, False)
     assert [s.name for s in p.list_sections()] == ["Basement", "Ground", "roof"]
-    assert [s.name for s in p.list_sections(active_only=True)] == ["Basement", "Ground"]
 
 
 def test_labels_count_up_and_sort_naturally(p, admin, sec):
@@ -215,24 +213,6 @@ def test_delete_section(p, bob, admin, storage, sec, spot):
     assert storage.find(Spot, section_id=sec.id) == []
     with pytest.raises(SectionNotFound):
         p.delete_section(admin, sec.id)
-
-
-def test_find_free_spot(p, bob, admin, sec, spot):
-    roof = p.add_section(admin, "Roof", "R")
-    roof_spot = p.add_spot(admin, roof.id)
-    assert p.find_free_spot() == spot
-    p.occupy(bob, spot.id)
-    assert p.find_free_spot() == roof_spot
-    p.set_section_active(admin, roof.id, False)
-    assert p.find_free_spot() is None
-
-
-def test_counts(p, bob, admin, sec, spot):
-    closed = p.add_spot(admin, sec.id)
-    p.add_spot(admin, sec.id)
-    p.set_spot_active(admin, closed.id, False)
-    p.occupy(bob, spot.id)
-    assert p.counts() == Counts(total=2, free=1, occupied=1)
 
 
 def test_add_section_with_spots(p, admin, storage):

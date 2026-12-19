@@ -6,7 +6,7 @@ import streamlit as st
 from models import User
 from services.parking import ParkingError, ParkingService
 from storage import StorageUnavailable
-from services.users import UserError, UserManager
+from services.users import SESSION_LENGTH, UserError, UserManager
 
 
 class State:
@@ -32,3 +32,18 @@ def attempt(action: Callable[..., object], *args: object, show: Callable[[str], 
         show(str(e))
         return False
     return True
+
+
+def restore_login() -> None:
+    """Log the user in from their token, or out if it is no longer valid. Runs on every page load."""
+    token = st.session_state.get("token") or st.context.cookies.get("token")
+    if not token or not (user := state.users.check_session(token)):
+        st.session_state.pop("user", None)
+        st.session_state.pop("token", None)
+        return
+    state.user, state.token = user, token
+    max_age = int(SESSION_LENGTH.total_seconds())
+    st.html(
+        f"<script>document.cookie = 'token={token}; path=/; max-age={max_age}; samesite=strict'</script>",
+        unsafe_allow_javascript=True,
+    )

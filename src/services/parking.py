@@ -1,5 +1,3 @@
-from typing import NamedTuple
-
 from storage import StorageInterface
 from models import Spot, Section, utcnow
 from services.users import NotAdmin, UserManager, UserNotFound
@@ -23,13 +21,6 @@ class SpotOccupied(ParkingError): ...
 class SpotFree(ParkingError): ...
 
 
-class Counts(NamedTuple):
-    """Spot numbers for the whole lot. Closed (inactive) spots are not counted anywhere."""
-    total: int     
-    free: int  
-    occupied: int 
-
-
 class ParkingService:
     def __init__(self, storage: StorageInterface, users: UserManager) -> None:
         self.storage = storage
@@ -49,9 +40,8 @@ class ParkingService:
         spots = self.storage.find(Spot, section_id=section_id)
         return sorted(spots, key=lambda s: (len(s.label), s.label))  # A2 before A10
     
-    def list_sections(self, active_only: bool = False) -> list[Section]:
-        sections = self.storage.find(Section, active=True) if active_only else self.storage.find(Section)
-        return sorted(sections, key=lambda s: s.name.casefold())
+    def list_sections(self) -> list[Section]:
+        return sorted(self.storage.find(Section), key=lambda s: s.name.casefold())
     
     
     def get_section(self, section_id: str) -> Section | None:
@@ -172,15 +162,3 @@ class ParkingService:
                 raise SpotOccupied(f"A car is parked in {left[0].label}.")
             if self.storage.delete(Section, id=section_id) == 0:
                 raise SectionNotFound("This section no longer exists.")
-
-    def find_free_spot(self) -> Spot | None:
-        for section in self.list_sections(active_only=True):
-            for spot in self.list_spots(section.id):
-                if spot.active and not spot.occupied:
-                    return spot
-        return None
-
-    def counts(self) -> Counts:
-        spots = self.storage.find(Spot, active=True)
-        occupied = sum(spot.occupied for spot in spots)
-        return Counts(total=len(spots), free=len(spots) - occupied, occupied=occupied)

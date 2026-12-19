@@ -1,7 +1,7 @@
 [project]
-name = "project-prog-1"
+name = "drivein"
 version = "0.1.0"
-description = "Add your description here"
+description = "Smart parking management: live spot tracking, sections and staff accounts"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -19,4 +19,4 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["src/tests"]
+testpaths = ["tests"]

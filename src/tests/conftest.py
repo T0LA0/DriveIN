@@ -1,5 +1,3 @@
-"""Shared test helpers. pytest loads this file automatically."""
-
 import copy
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -8,14 +6,14 @@ from typing import Any
 import pytest
 
 from services.models import FrozenModel
-from services.storage import TABLES, Fields, TableName
+from services.storage import TABLES, Fields, StorageInterface, TableName
 
 UNIQUE = {TableName.USERS: [("name",)], TableName.SECTIONS: [("name",)], TableName.SPOTS: [("section_id", "label")]}
 
 
 def _same(a: Any, b: Any, column: str) -> bool:
     if column == "name" and isinstance(a, str) and isinstance(b, str):
-        return a.casefold() == b.casefold()  # name columns compare case-insensitively
+        return a.casefold() == b.casefold()
     return a == b
 
 
@@ -23,7 +21,7 @@ def _matches(row: Fields, equals: Fields) -> bool:
     return all(_same(row.get(col), value, col) for col, value in equals.items())
 
 
-class FakeStorage:
+class FakeStorage(StorageInterface):
     """In-memory StorageInterface that follows the contract rules in storage.py.
     Keeps plain rows like a real database, and returns models."""
 
@@ -50,9 +48,11 @@ class FakeStorage:
         return model.model_validate(row) if row else None
 
     def find[M: FrozenModel](self, model: type[M], **equals: Any) -> list[M]:
+        self.check_fields(model, equals)
         return [model.model_validate(r) for r in self._rows(model).values() if _matches(r, equals)]
 
     def update(self, model: type[FrozenModel], id: str, changes: Fields, only_if: Fields | None = None) -> bool:
+        self.check_fields(model, [*changes, *(only_if or {})])
         row = self._rows(model).get(id)
         if row is None or not _matches(row, only_if or {}):
             return False
@@ -60,6 +60,7 @@ class FakeStorage:
         return True
 
     def delete(self, model: type[FrozenModel], **equals: Any) -> int:
+        self.check_fields(model, equals)
         rows = self._rows(model)
         gone = [id for id, r in rows.items() if _matches(r, equals)]
         for id in gone:
@@ -72,7 +73,8 @@ class FakeStorage:
         try:
             yield
         except BaseException:
-            self.tables = saved  # roll back
+            self.tables.clear()  # roll back in place: the app shares this dict between pages
+            self.tables.update(saved)
             raise
 
 

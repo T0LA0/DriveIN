@@ -1,8 +1,9 @@
+from collections.abc import Iterable
 from contextlib import AbstractContextManager
 from enum import StrEnum
 from typing import Any, Protocol
 
-from services.models import AdminRequest, Credential, FrozenModel, Section, Spot, User
+from services.models import AdminRequest, Credential, FrozenModel, Section, Session, Spot, User
 
 Fields = dict[str, Any]
 
@@ -13,6 +14,7 @@ class TableName(StrEnum):
     ADMIN_REQUESTS = "admin_requests"
     SECTIONS = "sections"
     SPOTS = "spots"
+    SESSIONS = "sessions"
 
 
 TABLES: dict[type[FrozenModel], TableName] = {
@@ -21,12 +23,26 @@ TABLES: dict[type[FrozenModel], TableName] = {
     AdminRequest: TableName.ADMIN_REQUESTS,
     Section: TableName.SECTIONS,
     Spot: TableName.SPOTS,
+    Session: TableName.SESSIONS,
 }
+
+
+class StorageUnavailable(Exception):
+    """The database did not answer."""
 
 
 class StorageInterface(Protocol):
     """Every field name passed in (`changes`, `only_if`, `**equals`) must be a field of `model`;
-    an unknown name raises ValueError, so typos fail loudly instead of doing nothing."""
+    an unknown name raises ValueError, so typos fail loudly instead of doing nothing.
+    Inherit it (`class MyStorage(StorageInterface)`) to get `check_fields` for free.
+    Never wait forever: if the database does not answer within about 5 seconds, raise StorageUnavailable."""
+
+    @staticmethod
+    def check_fields(model: type[FrozenModel], names: Iterable[str]) -> None:
+        """Raise ValueError for any name that is not a field of `model`. Call it before using field names."""
+        bad = set(names) - set(model.model_fields)
+        if bad:
+            raise ValueError(f"{model.__name__} has no field(s): {sorted(bad)}")
 
     def add(self, item: FrozenModel) -> bool:
         """Insert the item into its model's table. False (nothing saved) if the id or a UNIQUE value is taken."""
@@ -52,3 +68,5 @@ class StorageInterface(Protocol):
     def transaction(self) -> AbstractContextManager[None]:
         """`with storage.transaction():` everything inside commits together, or not at all if it raises."""
         ...
+
+

@@ -8,10 +8,9 @@ from datetime import timedelta
 
 import pytest
 
-from services.models import AdminRequest, Credential, Section, Spot, User, utcnow
+from services.models import AdminRequest, Credential, Section, Spot, User, id_gen, utcnow
 
 
-# --- add / get ---
 def test_add_then_get_returns_the_same_model(storage):
     user = User(name="Bob")
     assert storage.add(user)
@@ -43,7 +42,7 @@ def test_spot_label_unique_per_section(storage):
     storage.add(b)
     assert storage.add(Spot(section_id=a.id, label="A1"))
     assert not storage.add(Spot(section_id=a.id, label="A1"))
-    assert storage.add(Spot(section_id=b.id, label="A1"))  # same label, other section: fine
+    assert storage.add(Spot(section_id=b.id, label="A1"))
 
 
 def test_times_come_back_utc_aware(storage):
@@ -52,14 +51,13 @@ def test_times_come_back_utc_aware(storage):
     assert storage.get(User, user.id).created_at.tzinfo is not None
 
 
-# --- find ---
 def test_find(storage):
     storage.add(User(name="Ann", lvl=User.Level.ADMIN))
     storage.add(User(name="Bob"))
     storage.add(User(name="Cat", active=False))
     assert len(storage.find(User)) == 3
     assert [u.name for u in storage.find(User, lvl=User.Level.ADMIN)] == ["Ann"]
-    assert [u.name for u in storage.find(User, name="bob")] == ["Bob"]  # case-insensitive
+    assert [u.name for u in storage.find(User, name="bob")] == ["Bob"]
     assert [u.name for u in storage.find(User, active=False)] == ["Cat"]
     assert storage.find(User, name="nobody") == []
 
@@ -79,7 +77,6 @@ def test_models_go_to_separate_tables(storage):
     assert len(storage.find(User)) == 1 and len(storage.find(Credential)) == 1
 
 
-# --- update ---
 def test_update(storage):
     user = User(name="Bob")
     storage.add(user)
@@ -99,7 +96,6 @@ def test_update_only_if(storage):
     storage.add(r)
     approved = {"status": AdminRequest.Status.APPROVED}
     assert storage.update(AdminRequest, r.id, approved, only_if={"status": AdminRequest.Status.PENDING})
-    # second time it is no longer pending: refused, nothing changes
     denied = {"status": AdminRequest.Status.DENIED}
     assert not storage.update(AdminRequest, r.id, denied, only_if={"status": AdminRequest.Status.PENDING})
     assert storage.get(AdminRequest, r.id).status == AdminRequest.Status.APPROVED
@@ -114,7 +110,6 @@ def test_update_only_if_none_means_is_null(storage):
     assert not storage.update(Spot, spot.id, {"occupied_since": utcnow()}, only_if={"occupied_since": None})
 
 
-# --- delete ---
 def test_delete_returns_count(storage):
     storage.add(User(name="Ann", active=False))
     storage.add(User(name="Bob", active=False))
@@ -125,7 +120,6 @@ def test_delete_returns_count(storage):
     assert [u.id for u in storage.find(User)] == [keep.id]
 
 
-# --- transaction ---
 def test_transaction_commits(storage):
     with storage.transaction():
         storage.add(User(name="Ann"))
@@ -144,3 +138,17 @@ def test_transaction_rolls_back_on_error(storage):
             raise RuntimeError("boom")
     assert [u.name for u in storage.find(User)] == ["Kept"]
     assert storage.get(User, kept.id).active is True
+
+
+@pytest.mark.parametrize("call", [
+    lambda st, spot: st.update(Spot, spot.id, {"occupid_since": None}),
+    lambda st, spot: st.update(Spot, spot.id, {"active": False}, only_if={"occupid_since": None}),
+    lambda st, spot: st.find(Spot, occupid_since=None),
+    lambda st, spot: st.delete(Spot, occupid_since=None),
+])
+def test_unknown_field_raises(storage, call):
+    spot = Spot(section_id=id_gen(), label="A1")
+    storage.add(spot)
+    with pytest.raises(ValueError, match="occupid_since"):
+        call(storage, spot)
+    assert storage.get(Spot, spot.id) == spot

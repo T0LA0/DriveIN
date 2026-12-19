@@ -1,8 +1,8 @@
-"""Tests for UserManager. Run from the project root:  .venv\\Scripts\\pytest -v"""
+from datetime import timedelta
 
 import pytest
 
-from services.models import AdminRequest, Credential, User
+from services.models import AdminRequest, Credential, Session, User, utcnow
 from services.users import (
     AlreadyAdmin, InvalidName, LastAdmin, NameTaken, NotAdmin, RequestClosed, RequestPending,
     SelfDeactivation, SelfDelete, UserManager, UserNotFound, WeakPassword, WrongPassword,
@@ -26,9 +26,8 @@ def bob(m, admin):
     return m.add_user("Bob", "password2")
 
 
-# --- setup and registering ---
 def test_first_admin_is_free_then_locked(m):
-    assert m.add_user("First", "password1").lvl == USER  # a plain user does not use up the free admin
+    assert m.add_user("First", "password1").lvl == USER
     assert m.add_user("Boss", "password1", ADMIN).lvl == ADMIN
     with pytest.raises(NotAdmin):
         m.add_user("Second", "password1", ADMIN)
@@ -65,15 +64,15 @@ def test_failed_register_saves_nothing(m, storage, bob):
     before = len(storage.find(Credential))
     with pytest.raises(NameTaken):
         m.add_user("bob", "password9")
-    assert len(storage.find(Credential)) == before  # no orphan password left behind
+    assert len(storage.find(Credential)) == before
 
 
 def test_failed_delete_rolls_back(m, storage, admin, bob):
     r = m.request_admin(bob.id)
-    storage.delete(User, id=bob.id)  # user vanishes, but their request is still there
+    storage.delete(User, id=bob.id)
     with pytest.raises(UserNotFound):
         m.delete_user(admin.id, bob.id)
-    assert storage.get(AdminRequest, r.id) is not None  # the request delete was rolled back
+    assert storage.get(AdminRequest, r.id) is not None
 
 
 def test_hash_never_in_user(storage, bob):
@@ -82,7 +81,6 @@ def test_hash_never_in_user(storage, bob):
     assert "hashed_pass" not in User.model_fields
 
 
-# --- login ---
 def test_login(m, bob):
     assert m.login("bob", "password2").id == bob.id
     assert m.login("bob", "wrong-pass") is None
@@ -92,7 +90,7 @@ def test_login(m, bob):
 def test_login_sets_last_login(m, bob):
     assert bob.last_login is None
     assert m.login("bob", "wrong-pass") is None
-    assert m.get_user(bob.id).last_login is None  # failed login does not count
+    assert m.get_user(bob.id).last_login is None
     user = m.login("bob", "password2")
     assert user.last_login is not None
     assert m.get_user(bob.id).last_login == user.last_login
@@ -103,7 +101,6 @@ def test_deactivated_user_cannot_login(m, admin, bob):
     assert m.login("bob", "password2") is None
 
 
-# --- passwords ---
 def test_change_password(m, bob):
     with pytest.raises(WrongPassword):
         m.change_password(bob.id, "wrong-pass", "newpass99")
@@ -122,7 +119,6 @@ def test_reset_password(m, admin, bob):
     assert m.login("bob", "newpass99")
 
 
-# --- admin actions ---
 def test_set_active_rules(m, admin, bob):
     with pytest.raises(NotAdmin):
         m.set_active(bob.id, admin.id, False)
@@ -143,18 +139,18 @@ def test_delete_user(m, storage, admin, bob):
     m.delete_user(admin.id, bob.id)
     assert m.get_user(bob.id) is None
     assert m.login("bob", "password2") is None
-    assert storage.get(AdminRequest, r.id) is None  # their requests go too
-    assert storage.get(Credential, bob.id) is None  # and their password
+    assert storage.get(AdminRequest, r.id) is None
+    assert storage.get(Credential, bob.id) is None
     with pytest.raises(UserNotFound):
         m.delete_user(admin.id, bob.id)
-    assert m.add_user("Bob", "password9").name == "Bob"  # name is free again
+    assert m.add_user("Bob", "password9").name == "Bob"
 
 
 def test_last_admin_is_protected(m, admin, bob):
     with pytest.raises(LastAdmin):
         m.change_level(admin.id, admin.id, USER)
     m.change_level(admin.id, bob.id, ADMIN)
-    m.change_level(admin.id, admin.id, USER)  # fine now: Bob is admin
+    m.change_level(admin.id, admin.id, USER)
     with pytest.raises(LastAdmin):
         m.change_level(bob.id, bob.id, USER)
 
@@ -166,7 +162,6 @@ def test_change_level_rules(m, admin, bob):
         m.change_level(admin.id, "deadbeef", ADMIN)
 
 
-# --- admin requests ---
 def test_request_and_approve(m, admin, bob):
     r = m.request_admin(bob.id)
     with pytest.raises(RequestPending):
@@ -175,7 +170,7 @@ def test_request_and_approve(m, admin, bob):
         m.approve_request(bob.id, r.id)
     m.approve_request(admin.id, r.id)
     assert m.is_admin(bob.id)
-    with pytest.raises(RequestClosed):  # already decided
+    with pytest.raises(RequestClosed):
         m.deny_request(admin.id, r.id)
 
 
@@ -202,3 +197,30 @@ def test_cannot_approve_deactivated_user(m, admin, bob):
     with pytest.raises(UserNotFound):
         m.approve_request(admin.id, r.id)
     assert not m.is_admin(bob.id)
+
+
+def test_session_finds_its_user_until_ended(m, bob, storage):
+    token = m.start_session(bob.id)
+    assert m.check_session(token) == bob
+    assert m.check_session("made-up") is None
+    assert token not in str(storage.find(Session))
+    m.end_session(token)
+    assert m.check_session(token) is None
+
+
+def test_session_expires(m, bob, storage):
+    token = m.start_session(bob.id)
+    storage.update(Session, storage.find(Session)[0].id, {"expires_at": utcnow() - timedelta(seconds=1)})
+    assert m.check_session(token) is None
+
+
+@pytest.mark.parametrize("action", [
+    lambda m, admin, bob: m.set_active(admin.id, bob.id, False),
+    lambda m, admin, bob: m.delete_user(admin.id, bob.id),
+    lambda m, admin, bob: m.change_password(bob.id, "password2", "new-password"),
+    lambda m, admin, bob: m.reset_password(admin.id, bob.id, "new-password"),
+])
+def test_session_dies_with_account_or_password(m, admin, bob, action):
+    token = m.start_session(bob.id)
+    action(m, admin, bob)
+    assert m.check_session(token) is None

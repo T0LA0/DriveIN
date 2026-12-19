@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
 
 import streamlit as st
+from dotenv import load_dotenv
 
 from services.parking import ParkingService
+from services.sql_storage import SqlStorage
 from storage import StorageUnavailable
 from services.users import SESSION_LENGTH, UserManager
 from state import state
@@ -10,13 +13,26 @@ from tests.conftest import FakeStorage
 
 STATIC = Path(__file__).parent / "streamlit_assets" / "static"
 
+load_dotenv()
+
 
 @st.cache_resource
 def get_tables() -> dict:
     return {}
 
-storage = FakeStorage()
-storage.tables = get_tables()
+
+@st.cache_resource
+def get_conn():
+    from services.db import connect
+
+    return connect()
+
+
+if os.getenv("DATABASE_URL") and not os.getenv("USE_FAKE_STORAGE"):
+    storage = SqlStorage(get_conn())
+else:
+    storage = FakeStorage()
+    storage.tables = get_tables()
 
 state.users = UserManager(storage)
 state.parking = ParkingService(storage, state.users)

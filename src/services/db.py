@@ -1,18 +1,21 @@
-"""Database location and connection helper."""
+"""Database location and connection helper (Supabase PostgreSQL)."""
+
 import os
-import pyodbc
-DRIVER = os.getenv("DB_DRIVER","ODBC DRIVER 17 for SQL Server")
-SERVER = os.getenv("DB_SERVER", "localhost")
-DATABASE = os.getenv("DB_NAME", "master")
 
-def connection_string() -> str:
-    return (
-        f"DRIVER={{{DRIVER}}};"
-        f"SERVER={SERVER};"
-        f"DATABASE={DATABASE};"
-        "Trusted_Connection=yes;"
-        "TrustServerCertificate=yes;"
-    )
+import psycopg
+from dotenv import load_dotenv
+from psycopg.rows import dict_row
 
-def connect() -> pyodbc.Connection:
-    return pyodbc.connect(connection_string(), autocommit=False)
+from storage import StorageUnavailable
+
+load_dotenv()
+
+
+def connect() -> psycopg.Connection[dict[str, object]]:
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        raise StorageUnavailable("DATABASE_URL is not set.")
+    try:
+        return psycopg.connect(url, autocommit=False, connect_timeout=5, row_factory=dict_row)
+    except psycopg.OperationalError as e:
+        raise StorageUnavailable(str(e)) from e

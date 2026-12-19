@@ -68,5 +68,3 @@ class StorageInterface(Protocol):
     def transaction(self) -> AbstractContextManager[None]:
         """`with storage.transaction():` everything inside commits together, or not at all if it raises."""
         ...
-
-

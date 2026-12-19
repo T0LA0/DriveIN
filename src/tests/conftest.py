@@ -1,4 +1,5 @@
 import copy
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
@@ -80,17 +81,32 @@ class FakeStorage(StorageInterface):
 
 
 def _clear_sql(s: SqlStorage) -> None:
-    # child tables first so foreign keys don't block deletion
-    for model in (Spot, Section, Session, AdminRequest, Credential, User):
-        s.delete(model)
+    s._exec("TRUNCATE TABLE spots, sections, sessions, admin_requests, credentials, users")
+    s._commit()
 
 
-@pytest.fixture(params=[FakeStorage, SqlStorage])  # add a real storage class here and every test runs on it too
+@pytest.fixture(scope="session")
+def _sql_storage() -> Generator[SqlStorage]:
+    """These tests empty the database, so they only ever use TEST_DATABASE_URL, never the real one."""
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    if url == os.getenv("DATABASE_URL"):
+        pytest.fail("TEST_DATABASE_URL is the real database, and the tests would empty it")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("DATABASE_URL", url)  # a reconnect must not reach the real database either
+        s = SqlStorage()
+        yield s
+        _clear_sql(s)
+        s.close()
+
+
+@pytest.fixture(params=["fake", "sql"])  # every test runs on both FakeStorage and real Supabase SqlStorage
 def storage(request: pytest.FixtureRequest) -> Generator[StorageInterface]:
-    instance = request.param()
-    if isinstance(instance, SqlStorage):
-        _clear_sql(instance)
-    yield instance
-    if isinstance(instance, SqlStorage):
-        _clear_sql(instance)
-        instance.close()
+    if request.param == "fake":
+        yield FakeStorage()
+        return
+    s: SqlStorage = request.getfixturevalue("_sql_storage")
+    _clear_sql(s)
+    yield s
+    _clear_sql(s)

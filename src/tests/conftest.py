@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from services.models import AdminRequest, Credential, FrozenModel, Section, Session, Spot, User
+from models import AdminRequest, Credential, FrozenModel, Section, Session, Spot, User
 from services.sql_storage import SqlStorage
-from services.storage import TABLES, Fields, StorageInterface, TableName
+from storage import TABLES, Fields, StorageInterface, TableName
 
 UNIQUE = {TableName.USERS: [("name",)], TableName.SECTIONS: [("name",)], TableName.SPOTS: [("section_id", "label")]}
 

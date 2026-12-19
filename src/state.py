@@ -3,9 +3,9 @@ from typing import cast
 
 import streamlit as st
 
-from services.models import User
+from models import User
 from services.parking import ParkingError, ParkingService
-from services.storage import StorageUnavailable
+from storage import StorageUnavailable
 from services.users import UserError, UserManager
 
 

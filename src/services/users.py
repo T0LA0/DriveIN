@@ -5,8 +5,8 @@ from datetime import timedelta
 
 from pydantic import ValidationError
 
-from services.models import AdminRequest, Credential, Session, User, utcnow
-from services.storage import StorageInterface
+from models import AdminRequest, Credential, Session, User, utcnow
+from storage import StorageInterface
 
 MIN_PASSWORD = 8
 SESSION_LENGTH = timedelta(days=7)

@@ -1,7 +1,7 @@
 import streamlit as st
 
 from services.parking import ParkingService
-from services.storage import StorageUnavailable
+from storage import StorageUnavailable
 from services.users import SESSION_LENGTH, UserManager
 from state import state
 from streamlit_assets.github_link import show_github_link

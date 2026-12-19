@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 
-from services.models import AdminRequest, Credential, Section, Spot, User, id_gen, utcnow
+from models import AdminRequest, Credential, Section, Spot, User, id_gen, utcnow
 
 
 def test_add_then_get_returns_the_same_model(storage):

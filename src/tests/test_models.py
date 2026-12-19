@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from services.models import AdminRequest, Credential, Section, Spot, User, id_gen
+from models import AdminRequest, Credential, Section, Spot, User, id_gen
 from services.users import hash_password
 
 

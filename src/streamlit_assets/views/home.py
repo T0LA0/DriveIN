@@ -3,8 +3,8 @@ from functools import partial
 
 import streamlit as st
 
-from services.models import Section, Spot, User, utcnow
-from services.storage import StorageUnavailable
+from models import Section, Spot, User, utcnow
+from storage import StorageUnavailable
 from state import attempt, state
 
 parking = state.parking

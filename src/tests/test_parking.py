@@ -1,6 +1,6 @@
 import pytest
 
-from services.models import Section, Spot, User
+from models import Section, Spot, User
 from services.parking import (
     MAX_SPOTS, Counts, InvalidSection, ParkingService, SectionExists, SectionInactive, SectionNotFound,
     SpotFree, SpotInactive, SpotLabelTaken, SpotNotFound, SpotOccupied,

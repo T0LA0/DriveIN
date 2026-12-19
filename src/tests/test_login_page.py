@@ -6,8 +6,8 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from services.models import User
-from services.storage import StorageUnavailable
+from models import User
+from storage import StorageUnavailable
 
 MAIN = str(Path(__file__).parents[1] / "main.py")
 
@@ -71,7 +71,7 @@ def test_works_after_code_reload(app, monkeypatch):
     sign_up(app, "Bob", "password1", "password1")
     click(app, "Log out")
     for name in list(sys.modules):
-        if name.startswith(("services", "streamlit_assets", "tests")):
+        if name.startswith(("models", "storage", "services", "streamlit_assets", "tests")):
             monkeypatch.delitem(sys.modules, name)
     app.run()
     sign_up(app, "Eve", "short", "short")

@@ -3,7 +3,7 @@ from contextlib import AbstractContextManager
 from enum import StrEnum
 from typing import Any, Protocol
 
-from services.models import AdminRequest, Credential, FrozenModel, Section, Session, Spot, User
+from models import AdminRequest, Credential, FrozenModel, Section, Session, Spot, User
 
 Fields = dict[str, Any]
 

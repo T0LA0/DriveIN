@@ -2,7 +2,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from services.models import User
+from models import User
 from services.users import UserError
 from state import state
 

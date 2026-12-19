@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 import streamlit as st
 
-from services.models import AdminRequest, Section, User
+from models import AdminRequest, Section, User
 from services.parking import MAX_SPOTS
-from services.storage import StorageUnavailable
+from storage import StorageUnavailable
 from state import attempt, state
 
 parking = state.parking

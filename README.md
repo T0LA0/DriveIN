@@ -106,9 +106,9 @@ A spot is **free** when `occupied_since` is `NULL`. Passwords live in their own 
 DriveIN/
 ├── src/
 │   ├── main.py                  # Streamlit entry point
+│   ├── models.py                # Pydantic models: User, Credential, AdminRequest, Section, Spot
+│   ├── storage.py               # StorageInterface (add / get / find / update / delete / transaction)
 │   ├── services/
-│   │   ├── models.py            # Pydantic models: User, Credential, AdminRequest, Section, Spot
-│   │   ├── storage.py           # StorageInterface (add / get / find / update / delete / transaction)
 │   │   ├── db.py                # Database connection helper
 │   │   ├── users.py             # Accounts, login, admin actions and requests
 │   │   └── parking.py           # Sections, spots and occupancy counts

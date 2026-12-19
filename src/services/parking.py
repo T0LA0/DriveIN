@@ -1,7 +1,7 @@
 from typing import NamedTuple
 
-from services.storage import StorageInterface
-from services.models import Spot, Section, utcnow
+from storage import StorageInterface
+from models import Spot, Section, utcnow
 from services.users import NotAdmin, UserManager, UserNotFound
 from pydantic import ValidationError
 

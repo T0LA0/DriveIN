@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from services.models import AdminRequest, Credential, Session, User, utcnow
+from models import AdminRequest, Credential, Session, User, utcnow
 from services.users import (
     AdminDelete, AlreadyAdmin, InvalidName, LastAdmin, NameTaken, NotAdmin, RequestClosed, RequestPending,
     SelfDeactivation, SelfDelete, UserManager, UserNotFound, WeakPassword, WrongPassword,

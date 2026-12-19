@@ -8,8 +8,8 @@ from contextlib import contextmanager
 
 
 from services.db import connect
-from services.models import FrozenModel
-from services.storage import TABLES, Fields
+from models import FrozenModel
+from storage import TABLES, Fields
 
 SQL_SS_TIMESTAMPOFFSET = -155
 DUPLICATE_ERRORS = ("(2627)","(2601)")

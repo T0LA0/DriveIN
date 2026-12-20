@@ -162,8 +162,8 @@ uv run pytest
 - [x] User accounts, admin rights and admin requests
 - [x] Sections and spots service
 - [x] Streamlit login and first-run setup
-- [ ] Live dashboard
-- [ ] Layout editor for admins
+- [x] Live dashboard
+- [x] Layout editor for admins
 - [ ] Settings page
 
 ## Team
